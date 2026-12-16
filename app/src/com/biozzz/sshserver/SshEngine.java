@@ -33,6 +33,22 @@ public final class SshEngine {
 
     private static final String TAG = "engine";
 
+    static {
+        // MINA SSHD 在 Android 上的坑（0.0.1 实际踩到）：
+        // ServerBuilder 的静态初始化会 new DefaultAuthorizedKeysAuthenticator()，其构造器调
+        // OsUtils.getCurrentUser()，读 System.getProperty("user.name")。Android 没有这个系统属性，
+        // 值空会让 ValidateUtils 抛 IllegalArgumentException: No username available，于是
+        // ServerBuilder 类初始化失败（第一次 ExceptionInInitializerError，同进程再访问就变成
+        // NoClassDefFoundError: org.apache.sshd.server.ServerBuilder @ SshServer.java:441）。
+        // 必须在第一次触碰任何 MINA 类之前补上；类一旦初始化失败，这个进程里就救不回来了。
+        try {
+            String user = System.getProperty("user.name");
+            if (user == null || user.trim().isEmpty()) {
+                System.setProperty("user.name", "shell");
+            }
+        } catch (Throwable ignore) { }
+    }
+
     private SshServer sshd;
     private File workDir;
     private int port;

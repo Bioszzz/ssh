@@ -14,7 +14,6 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.PowerManager;
 import android.provider.Settings;
 import android.text.InputType;
 import android.util.TypedValue;
@@ -41,7 +40,7 @@ import java.util.List;
 
 /**
  * 唯一界面：原生 View（不套 WebView），深色配色对齐 MusicBox。
- * 状态、连接信息、工作目录（连接一个目录，不用私有目录）、系统保活入口、公钥管理、日志、检查更新。
+ * 状态、连接信息、工作目录（连接一个目录，不用私有目录）、公钥管理、日志、检查更新。
  */
 public class MainActivity extends Activity {
 
@@ -61,8 +60,8 @@ public class MainActivity extends Activity {
     private File workDir;
     private AuthStore auth;
 
-    private TextView tvVer, tvStatus, tvSub, tvErr, tvBeat, tvAddr, tvFp, tvHome, tvDirWarn, tvSys, tvKeyHint, tvLog;
-    private TextView btnToggle, btnBattery, btnAllFiles, btnAddKey, btnUpdate, btnPickDir;
+    private TextView tvVer, tvStatus, tvSub, tvErr, tvBeat, tvAddr, tvFp, tvHome, tvDirWarn, tvKeyHint, tvLog;
+    private TextView btnToggle, btnAddKey, btnUpdate, btnPickDir;
     private EditText etPort;
     private LinearLayout keysBox;
     private ScrollView logScroll;
@@ -105,13 +104,10 @@ public class MainActivity extends Activity {
         tvFp = findViewById(R.id.tvFp);
         tvHome = findViewById(R.id.tvHome);
         tvDirWarn = findViewById(R.id.tvDirWarn);
-        tvSys = findViewById(R.id.tvSys);
         tvKeyHint = findViewById(R.id.tvKeyHint);
         tvLog = findViewById(R.id.tvLog);
         etPort = findViewById(R.id.etPort);
         btnToggle = findViewById(R.id.btnToggle);
-        btnBattery = findViewById(R.id.btnBattery);
-        btnAllFiles = findViewById(R.id.btnAllFiles);
         btnAddKey = findViewById(R.id.btnAddKey);
         btnUpdate = findViewById(R.id.btnUpdate);
         btnPickDir = findViewById(R.id.btnPickDir);
@@ -129,12 +125,6 @@ public class MainActivity extends Activity {
         btnAddKey.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { showAddKeyDialog(); }
         });
-        btnBattery.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { openBattery(); }
-        });
-        btnAllFiles.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { openAllFiles(); }
-        });
         btnUpdate.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { Updater.check(MainActivity.this, false); }
         });
@@ -145,7 +135,6 @@ public class MainActivity extends Activity {
         showDir();
         refreshKeys();
         refreshAddr();
-        refreshSys();
         refreshFp();
 
         // 跟 MusicBox 一样：没有「所有文件访问」就跳一次设置页（默认目录在共享存储里，没它写不了）
@@ -177,7 +166,6 @@ public class MainActivity extends Activity {
             }
         }
         lastStorageState = st;
-        refreshSys();
         refreshKeys();
         showDir();
         ui.post(tickTask);
@@ -260,7 +248,7 @@ public class MainActivity extends Activity {
             boolean ok = grant != null && grant.length > 0 && grant[0] == PackageManager.PERMISSION_GRANTED;
             if (!ok) toast("没给通知权限：服务照跑，但通知栏看不到也点不了停止");
         } else if (req == 12) {
-            refreshSys();
+            showDir();
         }
     }
 
@@ -316,7 +304,6 @@ public class MainActivity extends Activity {
 
         if (tickCount % 3 == 1) {
             refreshAddr();
-            refreshSys();
             showDir();
         }
 
@@ -402,7 +389,7 @@ public class MainActivity extends Activity {
             tvHome.setTextColor(C_ACCENT);
         } else {
             tvDirWarn.setVisibility(View.VISIBLE);
-            tvDirWarn.setText("现在写不了这个目录：点下面「所有文件访问」授权，或「更改目录」换个地方。");
+            tvDirWarn.setText("现在写不了这个目录：给本应用「所有文件访问」权限（启动时会自动跳一次设置页），或点下面「更改目录」换个地方。");
             tvHome.setTextColor(C_GOLD);
         }
     }
@@ -490,7 +477,7 @@ public class MainActivity extends Activity {
         }, "fp").start();
     }
 
-    // ------------------------------------------------------------ 系统保活
+    // ------------------------------------------------------------ 存储权限
 
     private int storageState() {
         boolean files;
@@ -515,39 +502,7 @@ public class MainActivity extends Activity {
                 requestPermissions(new String[]{"android.permission.WRITE_EXTERNAL_STORAGE"}, 12);
             }
         } catch (Throwable t) {
-            // 个别 ROM 没有这个设置页：不跳也行，界面里还有「所有文件访问」按钮
-        }
-    }
-
-    private void refreshSys() {
-        boolean batt = false;
-        try {
-            PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
-            batt = pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
-        } catch (Throwable ignore) { }
-        boolean files = storageState() == 1;
-        tvSys.setText("电池优化：" + (batt ? "已加白名单" : "未加白名单")
-                + " ・ 所有文件访问：" + (files ? "已开启" : "未开启"));
-        tvSys.setTextColor((batt && files) ? C_OK : C_DIM);
-    }
-
-    private void openBattery() {
-        try {
-            PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
-            if (pm != null && pm.isIgnoringBatteryOptimizations(getPackageName())) {
-                toast("已经在电池优化白名单里了");
-                return;
-            }
-        } catch (Throwable ignore) { }
-        try {
-            startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                    Uri.parse("package:" + getPackageName())));
-        } catch (Throwable t) {
-            try {
-                startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
-            } catch (Throwable t2) {
-                toast("打不开设置，请手动到 设置 → 电池 → 电池优化 里找本应用");
-            }
+            // 个别 ROM 没有这个设置页：不跳也行，界面里还有「更改目录」和启动时的提示
         }
     }
 

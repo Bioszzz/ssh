@@ -43,13 +43,25 @@ public final class AppLog {
     public static void e(String tag, String msg) { write("E", tag, msg); }
 
     public static void e(String tag, String msg, Throwable t) {
-        write("E", tag, msg + (t == null ? "" : " | " + t + " @ " + top(t)));
+        write("E", tag, msg + (t == null ? "" : " | " + stack(t)));
     }
 
-    private static String top(Throwable t) {
-        StackTraceElement[] st = t.getStackTrace();
-        if (st.length == 0) return "?";
-        return st[0].getFileName() + ":" + st[0].getLineNumber();
+    /** 完整异常链 + 堆栈，别只打一行 toString（排查 NoClassDefFoundError 的 cause 全靠它）。 */
+    private static String stack(Throwable t) {
+        StringBuilder sb = new StringBuilder();
+        Throwable c = t;
+        int depth = 0;
+        while (c != null && depth < 6) {
+            if (depth > 0) sb.append("\nCaused by: ");
+            sb.append(c.toString());
+            StackTraceElement[] st = c.getStackTrace();
+            for (int i = 0; i < st.length && i < 24; i++) {
+                sb.append("\n    at ").append(st[i]);
+            }
+            c = c.getCause();
+            depth++;
+        }
+        return sb.toString();
     }
 
     public static synchronized void write(String level, String tag, String msg) {

@@ -24,7 +24,10 @@
 - 前台服务通知：显示状态 + 「停止」按钮；开机自启（华为可能拦，不影响手动启动）
 - 保活心跳：每 15 秒往工作目录的 `heartbeat.log` 写一行，用来验证后台到底扛没扛住冻结
 - 检查更新：读 Gitee 仓库最新发行版的 `SshServer-*.apk`（匿名）
-- 深色界面（配色对齐 MusicBox）；日志环形缓冲 + 工作目录 `app.log`；崩溃写 `crash.log`
+- 深色界面（配色对齐 MusicBox）；日志环形缓冲 + 工作目录 `app.log`（错误带完整堆栈）；崩溃写 `crash.log`
+- 0.0.2 修复：Android 缺少 `user.name` 系统属性会导致 MINA SSHD 的 `ServerBuilder` 初始化失败
+  （日志表现为 `NoClassDefFoundError: org.apache.sshd.server.ServerBuilder @ SshServer.java:441`），
+  启动前在 `SshEngine` 里自动补上；界面删除了「系统保活」卡片
 
 ## 结构
 
@@ -65,7 +68,7 @@ cd app && sh build.sh        # 产出 app/SshServer.apk
 5. 电脑端照旧连：`ssh -p 8022 任意用户名@<手机 IP>`。**主机指纹变了**，第一次连要删掉 `known_hosts` 里手机的旧行。
 6. 华为 / 荣耀必做（否则前台服务也可能被冻）：
    - 设置 → 应用 → 应用启动管理 → 本应用 → 改为「手动管理」，三个开关全开；
-   - 界面里点「电池白名单」授一次；
+   - 设置 → 电池 → 电池优化 → 本应用设为「不允许优化」；
    - 最近任务里给本应用加锁。
 
 ## 怎么判断「真的稳了」
@@ -83,6 +86,11 @@ tail -5 /storage/emulated/0/我的工具/ssh/heartbeat.log
 - 没有 PTY：`top`、`vim` 这类要终端的程序用不了，普通命令和管道没问题
 - 没做端口转发（`RejectAllForwardingFilter`）；没做密码认证
 - 工作目录里放着主机私钥和 `authorized_keys`，别把这个目录公开分享出去
+
+## 开发约定
+
+向 MusicBox 借鉴的做法已固化为安卓 app 固定要求，见
+[`docs/安卓App固定要求-向MusicBox借鉴.md`](docs/安卓App固定要求-向MusicBox借鉴.md)。
 
 ## 发版
 
