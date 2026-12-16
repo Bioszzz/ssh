@@ -1,5 +1,6 @@
 package com.biozzz.sshserver;
 
+import android.app.ActivityManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -17,6 +18,14 @@ import android.os.PowerManager;
 import android.util.Log;
 
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * 前台服务（specialUse）：保命用的。
@@ -53,6 +62,10 @@ public class SshService extends Service {
     public static volatile File activeDir = null;
     public static volatile long lastBeat = 0L;
     public static volatile int beats = 0;
+
+    private static final String PID_FILE = "sshd.pid";
+    /** 旧进程已经占着端口时沿用的那个进程 pid（0 表示 sshd 在本进程里）。 */
+    private static volatile int adoptedPid = 0;
 
     private SshEngine engine;
     private PowerManager.WakeLock wakeLock;
@@ -119,8 +132,11 @@ public class SshService extends Service {
         AppLog.init(workDir);
         int port = getSharedPreferences(PREFS, MODE_PRIVATE).getInt(K_PORT, DEFAULT_PORT);
         if (engine == null) engine = new SshEngine();
-        if (!engine.isRunning() || activePort != port || activeDir == null
-                || !activeDir.getAbsolutePath().equals(workDir.getAbsolutePath())) {
+        boolean sameTarget = activePort == port && activeDir != null
+                && activeDir.getAbsolutePath().equals(workDir.getAbsolutePath());
+        boolean alive = engine.isRunning() || adoptedPid > 0;
+        if (!sameTarget || !alive) {
+            stopAdopted();
             startEngine(port, workDir);
         }
         main.removeCallbacks(beatTask);
@@ -163,9 +179,22 @@ public class SshService extends Service {
                     activePort = port;
                     activeDir = dir;
                     startedAt = System.currentTimeMillis();
+                    writePidFile(dir, android.os.Process.myPid(), port);
                 } catch (Throwable t) {
-                    err = errorText(t);
-                    AppLog.e(TAG, "sshd 启动失败", t);
+                    // 华为在自动更新后可能没杀掉旧进程：旧进程里 sshd 还占着端口，
+                    // 新进程启动就会 BindException。确认端口里是「本应用的旧进程 + SSH 服务」后
+                    // 直接沿用旧进程，不再重复 bind。
+                    if (isBindFailure(t) && adoptExisting(port, dir)) {
+                        err = null;
+                        activePort = port;
+                        activeDir = dir;
+                        startedAt = System.currentTimeMillis();
+                        AppLog.i(TAG, "端口 " + port + " 上是本应用旧进程 pid=" + adoptedPid
+                                + " 的 sshd，已自动沿用旧进程");
+                    } else {
+                        err = errorText(t);
+                        AppLog.e(TAG, "sshd 启动失败", t);
+                    }
                 }
                 final String fe = err;
                 main.post(new Runnable() {
@@ -204,6 +233,196 @@ public class SshService extends Service {
         return sb.toString();
     }
 
+    // ------------------------------------------------------------ 旧进程沿用 / 杀进程
+
+    private static boolean isBindFailure(Throwable t) {
+        Throwable c = t;
+        for (int d = 0; c != null && d < 8; d++) {
+            if (c instanceof java.net.BindException) return true;
+            String m = c.getMessage();
+            if (m != null && m.contains("Address already in use")) return true;
+            if (c.getCause() == c) break;
+            c = c.getCause();
+        }
+        return false;
+    }
+
+    /** 端口被占时，确认占用者是不是「本应用的旧进程 + 正在说话的 SSH」。是就沿用。 */
+    private boolean adoptExisting(int port, File dir) {
+        String pkg = getPackageName();
+        int pid = 0;
+        int fromFile = readPidFile(dir);
+        if (fromFile > 0 && isSameAppPid(fromFile, pkg) && fromFile != android.os.Process.myPid()) {
+            pid = fromFile;
+        }
+        if (pid <= 0) {
+            List<Integer> others = otherAppPids(this, pkg);
+            if (!others.isEmpty()) pid = others.get(0);
+        }
+        if (pid <= 0) return false;
+        if (!probeSsh(port)) return false;
+        adoptedPid = pid;
+        writePidFile(dir, pid, port);
+        return true;
+    }
+
+    private void stopAdopted() {
+        int pid = adoptedPid;
+        adoptedPid = 0;
+        if (pid > 0) {
+            killSameAppPid(pid, getPackageName());
+            AppLog.i(TAG, "已结束沿用的旧进程 pid=" + pid);
+        }
+    }
+
+    /** 退出时用：停掉本应用所有进程，包括华为漏杀的旧版本进程。 */
+    public static void exitAll(Context c) {
+        try {
+            c.stopService(new Intent(c, SshService.class));
+        } catch (Throwable t) {
+            Log.w(TAG, "exitAll stopService: " + t);
+        }
+        String pkg = c.getPackageName();
+        List<Integer> others = otherAppPids(c, pkg);
+        for (int i = 0; i < others.size(); i++) {
+            killSameAppPidStatic(others.get(i), pkg);
+        }
+        try { deletePidFile(workDir(c)); } catch (Throwable ignore) { }
+    }
+
+    /** 同包名的其它进程（旧版本泄漏的进程等）。先扫 /proc，读不到再问 ActivityManager。 */
+    private static List<Integer> otherAppPids(Context c, String pkg) {
+        List<Integer> out = new ArrayList<Integer>();
+        int self = android.os.Process.myPid();
+        try {
+            File[] ps = new File("/proc").listFiles();
+            if (ps != null) {
+                for (File p : ps) {
+                    String name = p.getName();
+                    boolean digits = name.length() > 0 && name.length() < 8;
+                    for (int i = 0; digits && i < name.length(); i++) digits = Character.isDigit(name.charAt(i));
+                    if (!digits) continue;
+                    int pid;
+                    try { pid = Integer.parseInt(name); } catch (Throwable t) { continue; }
+                    if (pid == self) continue;
+                    String cmd = readCmdline(pid);
+                    if (pkg.equals(cmd) || cmd.startsWith(pkg + ":")) out.add(pid);
+                }
+            }
+        } catch (Throwable ignore) { }
+        if (out.isEmpty()) {
+            try {
+                ActivityManager am = (ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE);
+                List<ActivityManager.RunningAppProcessInfo> list = am == null ? null : am.getRunningAppProcesses();
+                if (list != null) {
+                    for (ActivityManager.RunningAppProcessInfo info : list) {
+                        if (info == null || info.pid == self) continue;
+                        String n = info.processName;
+                        if (n != null && (pkg.equals(n) || n.startsWith(pkg + ":"))) out.add(info.pid);
+                    }
+                }
+            } catch (Throwable ignore) { }
+        }
+        return out;
+    }
+
+    private static String readCmdline(int pid) {
+        InputStream in = null;
+        try {
+            in = new FileInputStream("/proc/" + pid + "/cmdline");
+            byte[] buf = new byte[256];
+            int n = in.read(buf);
+            if (n <= 0) return "";
+            int end = 0;
+            while (end < n && buf[end] != 0) end++;
+            return new String(buf, 0, end, StandardCharsets.UTF_8).trim();
+        } catch (Throwable ignore) {
+            return "";
+        } finally {
+            if (in != null) try { in.close(); } catch (Throwable ignore) { }
+        }
+    }
+
+    private static boolean isSameAppPid(int pid, String pkg) {
+        if (pid <= 0 || pid == android.os.Process.myPid()) return false;
+        String cmd = readCmdline(pid);
+        return pkg.equals(cmd) || cmd.startsWith(pkg + ":");
+    }
+
+    private static void killSameAppPid(int pid, String pkg) {
+        killSameAppPidStatic(pid, pkg);
+    }
+
+    private static void killSameAppPidStatic(int pid, String pkg) {
+        if (!isSameAppPid(pid, pkg)) return;
+        try {
+            android.os.Process.killProcess(pid);
+        } catch (Throwable ignore) { }
+        try {
+            Runtime.getRuntime().exec(new String[]{"kill", "-9", String.valueOf(pid)});
+        } catch (Throwable ignore) { }
+    }
+
+    /** 连一下 127.0.0.1:port，能读到 SSH 横幅才认为里面确实跑着 sshd。 */
+    private static boolean probeSsh(int port) {
+        Socket s = new Socket();
+        InputStream in = null;
+        try {
+            s.connect(new InetSocketAddress("127.0.0.1", port), 600);
+            s.setSoTimeout(600);
+            in = s.getInputStream();
+            byte[] buf = new byte[64];
+            int n = in.read(buf);
+            if (n <= 0) return false;
+            String line = new String(buf, 0, n, StandardCharsets.US_ASCII);
+            return line.startsWith("SSH-2.0-");
+        } catch (Throwable ignore) {
+            return false;
+        } finally {
+            if (in != null) try { in.close(); } catch (Throwable ignore) { }
+            try { s.close(); } catch (Throwable ignore) { }
+        }
+    }
+
+    private static void writePidFile(File dir, int pid, int port) {
+        if (dir == null) return;
+        FileOutputStream fo = null;
+        try {
+            fo = new FileOutputStream(new File(dir, PID_FILE));
+            fo.write((pid + "\n" + port + "\n" + System.currentTimeMillis() + "\n")
+                    .getBytes(StandardCharsets.UTF_8));
+        } catch (Throwable ignore) {
+        } finally {
+            if (fo != null) try { fo.close(); } catch (Throwable ignore) { }
+        }
+    }
+
+    private static void deletePidFile(File dir) {
+        if (dir == null) return;
+        try { new File(dir, PID_FILE).delete(); } catch (Throwable ignore) { }
+    }
+
+    private static int readPidFile(File dir) {
+        if (dir == null) return 0;
+        InputStream in = null;
+        try {
+            File f = new File(dir, PID_FILE);
+            if (!f.isFile() || f.length() > 256) return 0;
+            in = new FileInputStream(f);
+            byte[] buf = new byte[64];
+            int n = in.read(buf);
+            if (n <= 0) return 0;
+            String s = new String(buf, 0, n, StandardCharsets.UTF_8);
+            int nl = s.indexOf('\n');
+            if (nl >= 0) s = s.substring(0, nl);
+            return Integer.parseInt(s.trim());
+        } catch (Throwable ignore) {
+            return 0;
+        } finally {
+            if (in != null) try { in.close(); } catch (Throwable ignore) { }
+        }
+    }
+
     private void writeBeat() {
         try {
             lastBeat = System.currentTimeMillis();
@@ -232,7 +451,8 @@ public class SshService extends Service {
         String title, text;
         if (running) {
             title = "SSH 服务运行中";
-            text = "端口 " + activePort + " · " + (activeDir == null ? "" : activeDir.getAbsolutePath());
+            if (adoptedPid > 0) text = "端口 " + activePort + " · 沿用旧进程 pid " + adoptedPid;
+            else text = "端口 " + activePort + " · " + (activeDir == null ? "" : activeDir.getAbsolutePath());
         } else if (starting) {
             title = "SSH 服务启动中…";
             text = "正在拉起 sshd";
@@ -261,9 +481,12 @@ public class SshService extends Service {
     public void onDestroy() {
         main.removeCallbacks(beatTask);
         AppLog.i(TAG, "服务销毁，停止 sshd");
+        stopAdopted();
         if (engine != null) engine.stop();
+        if (workDir != null) deletePidFile(workDir);
         running = false;
         starting = false;
+        activePort = 0;
         if (wakeLock != null) {
             try { if (wakeLock.isHeld()) wakeLock.release(); } catch (Throwable ignore) { }
             wakeLock = null;

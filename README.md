@@ -29,6 +29,7 @@
   Android 缺少 `user.name` 和 `user.home` 两个系统属性，启动前在 `SshEngine` 里自动补上（0.0.2 补了前者，0.0.3 补全后者）
 - 0.0.3：界面删除了「系统保活」卡片；启动失败提示可点击复制并带异常链；运行日志可正常滑动、长按整段复制；APK 内 dex 改为压缩存储（约 2.0MB → 约 1.0MB）
 - 0.0.4：修复 Android 缺少 `javax.management` 导致 MINA `ExceptionUtils` 解包异常时抛 `NoClassDefFoundError`（补 `ReflectionException` / `MBeanException` 兼容桩）；启动失败只在出现新错误时自动滚到错误提示一次，之后可正常滑动到「检查更新」
+- 0.0.5：端口被本应用旧进程（如更新后华为没杀掉的旧实例）占用时自动沿用旧进程的 sshd，不再报 `BindException`；右上角新增参考 MusicBox 的电源退出按钮，确认后停服务、结束所有本应用进程并退出
 
 ## 结构
 

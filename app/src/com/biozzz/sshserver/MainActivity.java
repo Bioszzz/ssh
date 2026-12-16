@@ -24,6 +24,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -64,6 +65,7 @@ public class MainActivity extends Activity {
 
     private TextView tvVer, tvStatus, tvSub, tvErr, tvBeat, tvAddr, tvFp, tvHome, tvDirWarn, tvKeyHint, tvLog;
     private TextView btnToggle, btnAddKey, btnUpdate, btnPickDir;
+    private ImageView btnExit;
     private EditText etPort;
     private LinearLayout keysBox;
     private ScrollView rootScroll, logScroll;
@@ -114,6 +116,7 @@ public class MainActivity extends Activity {
         btnAddKey = findViewById(R.id.btnAddKey);
         btnUpdate = findViewById(R.id.btnUpdate);
         btnPickDir = findViewById(R.id.btnPickDir);
+        btnExit = findViewById(R.id.btnExit);
         keysBox = findViewById(R.id.keysBox);
         rootScroll = findViewById(R.id.rootScroll);
         logScroll = findViewById(R.id.logScroll);
@@ -168,6 +171,9 @@ public class MainActivity extends Activity {
         btnPickDir.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { showDirDialog(); }
         });
+        btnExit.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { confirmExit(); }
+        });
 
         showDir();
         refreshKeys();
@@ -221,6 +227,40 @@ public class MainActivity extends Activity {
         ui.removeCallbacks(tickTask);
         if (inst == this) inst = null;
         super.onDestroy();
+    }
+
+    // ------------------------------------------------------------ 退出（杀进程）
+
+    /** 参考 MusicBox：右上角电源图标，确认后停服务、结束所有本应用进程，不只是 finish()。 */
+    private void confirmExit() {
+        new AlertDialog.Builder(this)
+                .setTitle("退出 SSH 服务端？")
+                .setMessage("会先停掉 sshd、关掉界面并结束应用进程（包括可能残留的旧进程）。\n\n"
+                        + "要再用时重新点桌面图标启动即可。")
+                .setPositiveButton("退出", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int w) { doExit(); }
+                })
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    private void doExit() {
+        try {
+            SshService.exitAll(this);
+        } catch (Throwable t) {
+            android.util.Log.w("MainActivity", "exitAll: " + t);
+        }
+        try {
+            finishAndRemoveTask();
+        } catch (Throwable t) {
+            finish();
+        }
+        // 给 finishAndRemoveTask 的 binder 事务和 onDestroy 留一点时间，再收本进程
+        ui.postDelayed(new Runnable() {
+            @Override public void run() {
+                android.os.Process.killProcess(android.os.Process.myPid());
+            }
+        }, 300);
     }
 
     // ------------------------------------------------------------ 启动 / 停止
