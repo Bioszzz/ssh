@@ -17,7 +17,8 @@
 - SDK 路径不写死：必须从环境变量 `ANDROID_HOME` 读取（缺了就报错提示），仓库里不能出现本机路径。
 - 依赖 jar 直接放 `app/libs/` 随仓库提交（本测试环境取 Maven Central 不方便）。
 - `debug.keystore` 随仓库保存并一直沿用：签名一变，老版本就无法覆盖安装、自动更新也会失败。
-- 打包时把 `classes*.dex` 全部并入 APK（类多了 d8 会拆多 dex）。
+- 打包时把 `classes*.dex` 全部并入 APK（类多了 d8 会拆多 dex），且必须用 ZIP_DEFLATED 压缩存储
+  （Python `zipfile.write` 默认 stored 会把 2MB 的 dex 原样塞进去；压缩后约 850KB）。
 
 ## 3. 界面：深色、原生 View、一屏信息
 
@@ -70,7 +71,7 @@
 - 注释写清「为什么这么做、踩过什么坑」，不只是复述代码。
 - 不依赖 Termux / root；纯 Java 引擎逻辑与 `android.*` 解耦，能在电脑 JVM 上先跑通再上手机。
 - 引擎和 UI 分开：`SshEngine` 这类纯 Java 类可在 JVM 上做回归测试。
-- 第三方库的 Android 兼容坑要写进源码注释（例如 MINA SSHD 依赖 `user.name` 系统属性，Android 没有，必须在触碰 MINA 类之前补上，否则 `ServerBuilder` 初始化失败并表现为 `NoClassDefFoundError`）。
+- 第三方库的 Android 兼容坑要写进源码注释（例如 MINA SSHD 依赖 `user.name` 和 `user.home` 两个系统属性，Android 都没有；必须在触碰 MINA 类之前补上，否则 `ServerBuilder` 初始化失败并表现为 `NoClassDefFoundError`）。
 
 ## 9. 新项目开工检查表
 

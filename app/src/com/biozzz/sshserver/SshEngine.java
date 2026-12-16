@@ -34,17 +34,24 @@ public final class SshEngine {
     private static final String TAG = "engine";
 
     static {
-        // MINA SSHD 在 Android 上的坑（0.0.1 实际踩到）：
-        // ServerBuilder 的静态初始化会 new DefaultAuthorizedKeysAuthenticator()，其构造器调
-        // OsUtils.getCurrentUser()，读 System.getProperty("user.name")。Android 没有这个系统属性，
-        // 值空会让 ValidateUtils 抛 IllegalArgumentException: No username available，于是
-        // ServerBuilder 类初始化失败（第一次 ExceptionInInitializerError，同进程再访问就变成
-        // NoClassDefFoundError: org.apache.sshd.server.ServerBuilder @ SshServer.java:441）。
+        // MINA SSHD 在 Android 上的两个坑（0.0.1 / 0.0.2 实际踩到，两个属性 Android 都没有）：
+        // 1) ServerBuilder 静态初始化 → DefaultAuthorizedKeysAuthenticator → OsUtils.getCurrentUser()
+        //    读 System.getProperty("user.name")，空值抛 IllegalArgumentException: No username available；
+        // 2) 同一条链 → PublicKeyEntry$LazyDefaultKeysFolderHolder → PathUtils.getUserHomeFolder()
+        //    读 System.getProperty("user.home")，空值抛 IllegalArgumentException: No user home。
+        // 任一属性为空都会让 ServerBuilder 类初始化失败：第一次 ExceptionInInitializerError，
+        // 同进程再访问就变成 NoClassDefFoundError: org.apache.sshd.server.ServerBuilder @ SshServer.java:441。
         // 必须在第一次触碰任何 MINA 类之前补上；类一旦初始化失败，这个进程里就救不回来了。
         try {
             String user = System.getProperty("user.name");
             if (user == null || user.trim().isEmpty()) {
                 System.setProperty("user.name", "shell");
+            }
+            String home = System.getProperty("user.home");
+            if (home == null || home.trim().isEmpty()) {
+                String tmp = System.getProperty("java.io.tmpdir");
+                System.setProperty("user.home",
+                        (tmp != null && !tmp.trim().isEmpty()) ? tmp : "/");
             }
         } catch (Throwable ignore) { }
     }
@@ -77,6 +84,10 @@ public final class SshEngine {
         if (!workDir.canWrite()) {
             throw new java.io.IOException("工作目录不可写: " + workDir.getAbsolutePath());
         }
+        // MINA 默认 authorized_keys 路径解析会用到 user.home，指向工作目录最合理（静态块里只是兜底）
+        try {
+            System.setProperty("user.home", workDir.getAbsolutePath());
+        } catch (Throwable ignore) { }
 
         SshServer s = SshServer.setUpDefaultServer();
         s.setHost("0.0.0.0");

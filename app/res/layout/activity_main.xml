@@ -83,6 +83,7 @@
                 android:layout_marginTop="8dp"
                 android:textColor="#E5484D"
                 android:textSize="13sp"
+                android:textIsSelectable="true"
                 android:visibility="gone" />
 
             <TextView
@@ -341,7 +342,7 @@
                     android:padding="8dp"
                     android:text="-"
                     android:textColor="#C9D1D9"
-                    android:textIsSelectable="true"
+                    android:textIsSelectable="false"
                     android:textSize="11sp" />
             </ScrollView>
         </LinearLayout>

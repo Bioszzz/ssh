@@ -46,7 +46,9 @@ if not dexes:
     raise SystemExit("没有生成任何 classes*.dex")
 with zipfile.ZipFile(dst, "a") as z:
     for d in dexes:
-        z.write(d, os.path.basename(d))
+        # 必须 deflate 压缩：ZipFile.write 默认是 stored，classes.dex 会原样 2MB 塞进 APK；
+        # 压缩后约 850KB，APK 总体积从 ~2.0MB 降到 ~1.0MB。Android 安装时会自动解压/dex2oat。
+        z.write(d, os.path.basename(d), compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
         print("  并入", os.path.basename(d), os.path.getsize(d), "字节")
 PY
 "$BT/zipalign.exe" -f 4 "$OUT/withdex.apk" "$OUT/aligned.apk"

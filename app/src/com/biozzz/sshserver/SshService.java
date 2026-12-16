@@ -164,7 +164,7 @@ public class SshService extends Service {
                     activeDir = dir;
                     startedAt = System.currentTimeMillis();
                 } catch (Throwable t) {
-                    err = t.toString();
+                    err = errorText(t);
                     AppLog.e(TAG, "sshd 启动失败", t);
                 }
                 final String fe = err;
@@ -184,6 +184,24 @@ public class SshService extends Service {
                 });
             }
         }, "ssh-start").start();
+    }
+
+    /** 给界面红色提示用的异常摘要：异常链每层都带上，但不要整段堆栈。 */
+    private static String errorText(Throwable t) {
+        StringBuilder sb = new StringBuilder();
+        Throwable c = t;
+        int depth = 0;
+        while (c != null && depth < 6) {
+            if (depth > 0) sb.append("\n  ← ");
+            sb.append(c.toString());
+            Throwable next = c.getCause();
+            if (next == c) break;
+            c = next;
+            depth++;
+        }
+        StackTraceElement[] st = t.getStackTrace();
+        if (st.length > 0) sb.append(" @ ").append(st[0].getFileName()).append(':').append(st[0].getLineNumber());
+        return sb.toString();
     }
 
     private void writeBeat() {

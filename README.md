@@ -25,9 +25,9 @@
 - 保活心跳：每 15 秒往工作目录的 `heartbeat.log` 写一行，用来验证后台到底扛没扛住冻结
 - 检查更新：读 Gitee 仓库最新发行版的 `SshServer-*.apk`（匿名）
 - 深色界面（配色对齐 MusicBox）；日志环形缓冲 + 工作目录 `app.log`（错误带完整堆栈）；崩溃写 `crash.log`
-- 0.0.2 修复：Android 缺少 `user.name` 系统属性会导致 MINA SSHD 的 `ServerBuilder` 初始化失败
-  （日志表现为 `NoClassDefFoundError: org.apache.sshd.server.ServerBuilder @ SshServer.java:441`），
-  启动前在 `SshEngine` 里自动补上；界面删除了「系统保活」卡片
+- 0.0.1 起安卓上 MINA SSHD 的 `ServerBuilder` 初始化失败（`NoClassDefFoundError: org.apache.sshd.server.ServerBuilder @ SshServer.java:441`）已修复：
+  Android 缺少 `user.name` 和 `user.home` 两个系统属性，启动前在 `SshEngine` 里自动补上（0.0.2 补了前者，0.0.3 补全后者）
+- 0.0.3：界面删除了「系统保活」卡片；启动失败提示可点击复制并带异常链；运行日志可正常滑动、长按整段复制；APK 内 dex 改为压缩存储（约 2.0MB → 约 1.0MB）
 
 ## 结构
 

@@ -2,6 +2,8 @@ package com.biozzz.sshserver;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
@@ -121,6 +123,39 @@ public class MainActivity extends Activity {
 
         btnToggle.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { toggle(); }
+        });
+        tvErr.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { copyErr(); }
+        });
+        tvErr.setOnLongClickListener(new View.OnLongClickListener() {
+            @Override public boolean onLongClick(View v) { copyErr(); return true; }
+        });
+        // 内层日志 ScrollView 和外层页面 ScrollView 抢手势：手指按在日志里时不让外层拦截，日志才能滑。
+        logScroll.setOnTouchListener(new View.OnTouchListener() {
+            @Override public boolean onTouch(View v, android.view.MotionEvent e) {
+                int a = e.getActionMasked();
+                if (a == android.view.MotionEvent.ACTION_DOWN || a == android.view.MotionEvent.ACTION_MOVE) {
+                    v.getParent().requestDisallowInterceptTouchEvent(true);
+                } else if (a == android.view.MotionEvent.ACTION_UP || a == android.view.MotionEvent.ACTION_CANCEL) {
+                    v.getParent().requestDisallowInterceptTouchEvent(false);
+                }
+                return false;
+            }
+        });
+        // 日志不能选中文字（会跟滑动抢手势），长按整段复制到剪贴板
+        tvLog.setOnLongClickListener(new View.OnLongClickListener() {
+            @Override public boolean onLongClick(View v) {
+                try {
+                    ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    if (cm != null) {
+                        cm.setPrimaryClip(ClipData.newPlainText("ssh-log", AppLog.tail()));
+                        toast("运行日志已复制");
+                    }
+                } catch (Throwable t) {
+                    toast("复制失败：" + t);
+                }
+                return true;
+            }
         });
         btnAddKey.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { showAddKeyDialog(); }
@@ -282,7 +317,7 @@ public class MainActivity extends Activity {
         String err = SshService.lastError;
         if (err != null && !run) {
             tvErr.setVisibility(View.VISIBLE);
-            tvErr.setText("上次启动失败：" + err);
+            tvErr.setText("上次启动失败（点一下复制）：\n" + err);
         } else {
             tvErr.setVisibility(View.GONE);
         }
@@ -318,6 +353,20 @@ public class MainActivity extends Activity {
 
     private static String hms(long s) {
         return String.format("%02d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60);
+    }
+
+    private void copyErr() {
+        String s = tvErr.getText() == null ? "" : tvErr.getText().toString();
+        if (s.isEmpty()) return;
+        try {
+            ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (cm != null) {
+                cm.setPrimaryClip(ClipData.newPlainText("ssh-error", s));
+                toast("启动失败信息已复制");
+            }
+        } catch (Throwable t) {
+            toast("复制失败：" + t);
+        }
     }
 
     // ------------------------------------------------------------ 地址

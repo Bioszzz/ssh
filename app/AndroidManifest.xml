@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  SSH 服务端（0.0.2）
+  SSH 服务端（0.0.3）
   独立 Android app + 前台服务（specialUse），把自己 uid 下的 sshd 从华为的后台冻结里保下来。
   SSH 协议栈用 Apache MINA SSHD（纯 Java，libs/ 下随仓库提交）。
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.biozzz.sshserver"
-    android:versionCode="2"
-    android:versionName="0.0.2">
+    android:versionCode="3"
+    android:versionName="0.0.3">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
