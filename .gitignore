@@ -1,0 +1,16 @@
+# 构建产物
+app/build/
+app/SshServer.apk
+app/SshServer.apk.idsig
+*.idsig
+
+# 密钥 / 令牌 —— 绝不入库
+工具/ssh词元.txt
+工具/.gitee_token
+*.keystore
+!app/debug.keystore
+
+# 本机自测
+_desk_test/
+__pycache__/
+*.pyc
