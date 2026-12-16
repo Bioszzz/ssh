@@ -28,6 +28,7 @@
 - 0.0.1 起安卓上 MINA SSHD 的 `ServerBuilder` 初始化失败（`NoClassDefFoundError: org.apache.sshd.server.ServerBuilder @ SshServer.java:441`）已修复：
   Android 缺少 `user.name` 和 `user.home` 两个系统属性，启动前在 `SshEngine` 里自动补上（0.0.2 补了前者，0.0.3 补全后者）
 - 0.0.3：界面删除了「系统保活」卡片；启动失败提示可点击复制并带异常链；运行日志可正常滑动、长按整段复制；APK 内 dex 改为压缩存储（约 2.0MB → 约 1.0MB）
+- 0.0.4：修复 Android 缺少 `javax.management` 导致 MINA `ExceptionUtils` 解包异常时抛 `NoClassDefFoundError`（补 `ReflectionException` / `MBeanException` 兼容桩）；启动失败只在出现新错误时自动滚到错误提示一次，之后可正常滑动到「检查更新」
 
 ## 结构
 

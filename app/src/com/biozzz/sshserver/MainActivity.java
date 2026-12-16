@@ -66,7 +66,8 @@ public class MainActivity extends Activity {
     private TextView btnToggle, btnAddKey, btnUpdate, btnPickDir;
     private EditText etPort;
     private LinearLayout keysBox;
-    private ScrollView logScroll;
+    private ScrollView rootScroll, logScroll;
+    private String shownErr = null;
 
     private volatile boolean resumed = false;
     private int lastLogSeq = -1;
@@ -114,6 +115,7 @@ public class MainActivity extends Activity {
         btnUpdate = findViewById(R.id.btnUpdate);
         btnPickDir = findViewById(R.id.btnPickDir);
         keysBox = findViewById(R.id.keysBox);
+        rootScroll = findViewById(R.id.rootScroll);
         logScroll = findViewById(R.id.logScroll);
 
         tvVer.setText("v" + Updater.current(this));
@@ -316,10 +318,30 @@ public class MainActivity extends Activity {
 
         String err = SshService.lastError;
         if (err != null && !run) {
-            tvErr.setVisibility(View.VISIBLE);
-            tvErr.setText("上次启动失败（点一下复制）：\n" + err);
+            // 只在出现「新的错误文本」时更新并滚到错误处一次；
+            // 不能每秒 setText，否则可聚焦的 tvErr 会让 ScrollView 反复滚回它，用户滑不到底部的检查更新。
+            if (!err.equals(shownErr)) {
+                shownErr = err;
+                tvErr.setVisibility(View.VISIBLE);
+                tvErr.setText("上次启动失败（点一下复制）：\n" + err);
+                rootScroll.post(new Runnable() {
+                    @Override public void run() {
+                        try {
+                            int[] e = new int[2], s = new int[2];
+                            tvErr.getLocationInWindow(e);
+                            rootScroll.getLocationInWindow(s);
+                            int y = rootScroll.getScrollY() + (e[1] - s[1]) - dp(16);
+                            rootScroll.smoothScrollTo(0, Math.max(0, y));
+                            tvErr.clearFocus();
+                        } catch (Throwable ignore) { }
+                    }
+                });
+            }
         } else {
-            tvErr.setVisibility(View.GONE);
+            if (shownErr != null) {
+                shownErr = null;
+                tvErr.setVisibility(View.GONE);
+            }
         }
 
         if (SshService.lastBeat > 0) {

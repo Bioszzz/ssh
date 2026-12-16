@@ -30,6 +30,7 @@
 - 卡片式分组，每组一个标题 + 说明文字；按钮用可点击 `TextView` + `selector drawable`（`btn` / `btn_primary`），主题用 `Theme.Material.NoActionBar`，状态栏/导航栏染成背景色。
 - 运行日志直接放在界面里（等宽字体、可滚动、自动跟到底部），出问题用户能截图。
 - 界面只保留真正有用的卡片；别堆「系统保活」这类说教式设置卡片（已在 0.0.2 按要求删掉）。
+- 启动失败自动滚到错误提示只能是**一次性**的（出现新错误文本时滚一次）；不能每秒重复 `setText`/抢焦点，否则外层 `ScrollView` 会反复滚回错误处，用户滑不到底部的「检查更新」。错误文本不变时不要重绘；滚动用显式 `smoothScrollTo`，不要靠焦点。
 
 ## 4. 数据目录：连接一个工作目录，不藏私有目录
 
@@ -72,6 +73,8 @@
 - 不依赖 Termux / root；纯 Java 引擎逻辑与 `android.*` 解耦，能在电脑 JVM 上先跑通再上手机。
 - 引擎和 UI 分开：`SshEngine` 这类纯 Java 类可在 JVM 上做回归测试。
 - 第三方库的 Android 兼容坑要写进源码注释（例如 MINA SSHD 依赖 `user.name` 和 `user.home` 两个系统属性，Android 都没有；必须在触碰 MINA 类之前补上，否则 `ServerBuilder` 初始化失败并表现为 `NoClassDefFoundError`）。
+- Android 也没有 `javax.management`；MINA SSHD 的 `ExceptionUtils.peelException` 会引用 `ReflectionException` / `MBeanException`，缺类会在异常解包时抛 `NoClassDefFoundError` 盖住真正的启动错误（0.0.4 踩到）。已在 `src/javax/management/` 提供最小兼容桩，升级 MINA 后要重新确认是否还需要。
+- Android 测试用官方 SDK 模拟器（AVD + `adb`、`-no-window`）最省事；本机没有虚拟化时先装 AEHD 驱动，`-accel off` 软件仿真会直接崩。
 
 ## 9. 新项目开工检查表
 
