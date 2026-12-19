@@ -9,8 +9,9 @@
 反向隧道在冻结窗口里一样是死的。
 
 唯一能改冻结结局的办法：**让 sshd 跑在一个自己就是 app 的进程里，由它给自己起前台服务**。
-本 app 就是这个壳：包名 `com.biozzz.sshserver`，前台服务类型 `dataSync`（0.0.6 起；原来的
-`specialUse` 是 Android 14 才引入的类型，Android 12 底的华为不认），另加一把 `PARTIAL_WAKE_LOCK`
+本 app 就是这个壳：包名 `com.biozzz.sshserver`，前台服务类型 `dataSync|mediaPlayback`（0.0.6 起
+`specialUse` 改为 Android 12 原生认识的类型；0.0.7 起加 `mediaPlayback` + `MediaSession` + 循环播放
+极低幅保活音频，把进程伪装成正在播放的媒体应用，绕开华为的后台冻结），另加一把 `PARTIAL_WAKE_LOCK`
 和「忽略电池优化」申请。
 
 ## 功能
@@ -32,12 +33,13 @@
 - 0.0.4：修复 Android 缺少 `javax.management` 导致 MINA `ExceptionUtils` 解包异常时抛 `NoClassDefFoundError`（补 `ReflectionException` / `MBeanException` 兼容桩）；启动失败只在出现新错误时自动滚到错误提示一次，之后可正常滑动到「检查更新」
 - 0.0.5：端口被本应用旧进程（如更新后华为没杀掉的旧实例）占用时自动沿用旧进程的 sshd，不再报 `BindException`；右上角新增参考 MusicBox 的电源退出按钮，确认后停服务、结束所有本应用进程并退出
 - 0.0.6：前台服务类型 `specialUse` → `dataSync`（Android 12 原生认识；`specialUse` 是 API 34 才有的，华为 4.x 不认，等于普通 FGS）；新增 `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` 权限，界面加「后台保活」卡片：显示当前是否已忽略电池优化、一键弹系统对话框请求忽略、「打开本应用设置」入口
+- 0.0.7：前台服务类型加 `mediaPlayback`（与 `dataSync` 位或一起传），服务内建 `MediaSession` 并用 `MediaPlayer` 循环播放 1 秒极低幅白噪 WAV（USAGE_MEDIA，听不见但不全 0，不抢音频焦点），通知挂 MediaStyle；目的是让华为把进程当成播放中的媒体应用而不冻结
 
 ## 结构
 
 ```
 app/
-  AndroidManifest.xml        包名 com.biozzz.sshserver，前台服务类型 specialUse
+  AndroidManifest.xml        包名 com.biozzz.sshserver，前台服务类型 dataSync|mediaPlayback
   build.sh                   手工构建：aapt2 -> javac -> d8 -> 打包 -> zipalign -> apksigner
   libs/                      MINA SSHD 2.12.1 (core/common/sftp) + slf4j-api + eddsa
   res/                       深色界面布局、按钮/卡片/输入框背景、通知图标、启动图标
@@ -46,7 +48,7 @@ app/
     ShellCommand.java        一条会话对应一个 /system/bin/sh 进程
     AuthStore.java           authorized_keys 读写 / 校验
     AppLog.java              环形日志 + app.log + heartbeat.log（纯 Java）
-    SshService.java          前台服务 + wakelock + 心跳 + 通知
+    SshService.java          前台服务 + wakelock + 保活音频（MediaSession/MediaPlayer）+ 心跳 + 通知
     MainActivity.java        原生 View 单页界面（深色）
     Updater.java / InstallResult.java / CrashHandler.java / BootReceiver.java
   src/org/slf4j/impl/StaticLoggerBinder.java   MINA 日志接入 AppLog

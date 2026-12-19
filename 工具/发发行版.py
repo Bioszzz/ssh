@@ -105,7 +105,9 @@ def _multipart(field, filename, blob, mime="application/vnd.android.package-arch
 
 def default_notes(ver):
     return ("SSH 服务端 %s\n\n"
-            "独立 app + 前台服务（dataSync）+ 忽略电池优化申请，sshd 跑在自己 uid 下，不再受 Termux 被冻的牵连。\n\n"
+            "独立 app + 前台服务（dataSync + mediaPlayback）+ 忽略电池优化申请，sshd 跑在自己 uid 下，不再受 Termux 被冻的牵连。\n"
+            "0.0.7 新增：前台服务加 mediaPlayback 类型 + MediaSession + 循环播放听不见的极低幅保活音频，"
+            "让华为把本应用当成正在播放的媒体应用，避免切后台被冻结。\n\n"
             "装法：把 APK 拷到手机点开，允许安装未知来源。\n"
             "用法：打开 app → 给「所有文件访问」授权 → 添加公钥（粘贴 ~/.ssh/id_ed25519.pub 整行）→ 启动服务（默认端口 8022）。\n"
             "工作目录默认 /storage/emulated/0/我的工具/ssh，可在界面里更改；公钥、主机密钥、日志、心跳都在里面。\n\n"

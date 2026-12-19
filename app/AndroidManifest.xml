@@ -1,21 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  SSH 服务端（0.0.6）
-  独立 Android app + 前台服务（dataSync），把自己 uid 下的 sshd 从华为的后台冻结里保下来。
-  SSH 协议栈用 Apache MINA SSHD（纯 Java，libs/ 下随仓库提交）。
-  ★ 0.0.6：前台服务类型 specialUse → dataSync。specialUse 是 Android 14（API 34）才引入的，
-    这台华为底层是 Android 12，不认这个类型；dataSync 是 Android 12 原生就有的类型。
-    另加 REQUEST_IGNORE_BATTERY_OPTIMIZATIONS：界面「后台保活」卡片一键弹系统对话框请求忽略电池优化。
+  SSH 服务端（0.0.7）
+  独立 Android app + 前台服务（dataSync|mediaPlayback），把自己 uid 下的 sshd 从华为的后台冻结里保下来。
+  ★ 0.0.7：实测 0.0.6 在华为上已被忽略电池优化 + 手动管理仍会被冻结（心跳停）。
+    加 mediaPlayback 前台服务类型 + MediaSession + 循环播放极低幅静音 WAV（USAGE_MEDIA），
+    把进程伪装成「正在放音乐的媒体应用」——华为对真正在播放音频的进程豁免冻结（MusicBox 同款思路）。
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.biozzz.sshserver"
-    android:versionCode="6"
-    android:versionName="0.0.6">
+    android:versionCode="7"
+    android:versionName="0.0.7">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
@@ -45,12 +45,13 @@
             </intent-filter>
         </activity>
 
-        <!-- dataSync：Android 12（API 31/32，本机 HarmonyOS 4.x 的底层）原生认识的类型。
-             Android 14+ 需要对应的 FOREGROUND_SERVICE_DATA_SYNC 权限（上面已声明）。 -->
+        <!-- dataSync + mediaPlayback：两个类型都声明，startForeground 时用位或一起传。
+             Android 14+ 需要对应的 FOREGROUND_SERVICE_* 权限（上面已声明）。
+             mediaPlayback 是为了让华为把本进程当成正在播放的媒体应用，不进冻结名单。 -->
         <service
             android:name=".SshService"
             android:exported="false"
-            android:foregroundServiceType="dataSync" />
+            android:foregroundServiceType="dataSync|mediaPlayback" />
 
         <!-- 开机自启（华为可能拦，拦了也不影响手动启动） -->
         <receiver

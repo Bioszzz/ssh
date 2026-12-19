@@ -10,6 +10,10 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
+import android.media.AudioAttributes;
+import android.media.MediaPlayer;
+import android.media.session.MediaSession;
+import android.media.session.PlaybackState;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
@@ -20,6 +24,7 @@ import android.util.Log;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
@@ -70,6 +75,8 @@ public class SshService extends Service {
 
     private SshEngine engine;
     private PowerManager.WakeLock wakeLock;
+    private MediaPlayer keepPlayer;
+    private MediaSession keepSession;
     private final Handler main = new Handler(Looper.getMainLooper());
     private File workDir;
     private boolean foreground = false;
@@ -126,6 +133,7 @@ public class SshService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
+        startKeepAlive();
         enterForeground();
         acquireWake();
 
@@ -148,7 +156,9 @@ public class SshService extends Service {
     private void enterForeground() {
         Notification n = buildNotification();
         if (Build.VERSION.SDK_INT >= 29) {
-            startForeground(NID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+            int type = ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC;
+            if (keepPlayer != null) type |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK;
+            startForeground(NID, n, type);
         } else {
             startForeground(NID, n);
         }
@@ -163,6 +173,86 @@ public class SshService extends Service {
         wakeLock.setReferenceCounted(false);
         wakeLock.acquire();
         AppLog.i(TAG, "已获取 PARTIAL_WAKE_LOCK");
+    }
+
+    // ------------------------------------------------------------ 保活音频（0.0.7）
+    // 华为实测：忽略电池优化 + 手动管理 + 前台服务 + WakeLock 仍然会被冻结（心跳停）。
+    // 华为只给「真的在放音频的媒体应用」豁免（MusicBox 就靠 mediaPlayback 分类活着）。
+    // 这里建一个 MediaSession + 用 MediaPlayer 循环播 1 秒极低幅白噪 WAV（±2/32767，听不见，
+    // 但 PCM 不是全 0，防止被判成「静音音频」）。不请求 audio focus，不会打断用户正在放的音乐。
+
+    private void startKeepAlive() {
+        if (keepPlayer != null) return;
+        try {
+            if (keepSession == null) {
+                keepSession = new MediaSession(this, "SshKeepAlive");
+                keepSession.setActive(true);
+                keepSession.setPlaybackState(new PlaybackState.Builder()
+                        .setState(PlaybackState.STATE_PLAYING, 0, 1f).build());
+            }
+            File f = new File(getCacheDir(), "keepalive.wav");
+            if (!f.isFile() || f.length() < 1000) writeQuietWav(f);
+            MediaPlayer mp = new MediaPlayer();
+            mp.setAudioAttributes(new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build());
+            mp.setDataSource(f.getAbsolutePath());
+            mp.setLooping(true);
+            mp.prepare();
+            mp.start();
+            keepPlayer = mp;
+            AppLog.i(TAG, "静音保活音频已启动（mediaPlayback）");
+        } catch (Throwable t) {
+            AppLog.e(TAG, "静音保活音频启动失败", t);
+            releaseKeepAlive();
+        }
+    }
+
+    private void releaseKeepAlive() {
+        if (keepPlayer != null) {
+            try { keepPlayer.stop(); } catch (Throwable ignore) { }
+            try { keepPlayer.release(); } catch (Throwable ignore) { }
+            keepPlayer = null;
+        }
+        if (keepSession != null) {
+            try { keepSession.setActive(false); } catch (Throwable ignore) { }
+            try { keepSession.release(); } catch (Throwable ignore) { }
+            keepSession = null;
+        }
+    }
+
+    /** 8kHz 单声道 16bit、1 秒、幅度 -2..2/32767 的白噪 WAV。 */
+    private static void writeQuietWav(File f) throws IOException {
+        int rate = 8000;
+        int n = rate;
+        int dataLen = n * 2;
+        byte[] b = new byte[44 + dataLen];
+        writeAscii(b, 0, "RIFF"); putIntLE(b, 4, 36 + dataLen); writeAscii(b, 8, "WAVE");
+        writeAscii(b, 12, "fmt "); putIntLE(b, 16, 16); putShortLE(b, 20, 1); putShortLE(b, 22, 1);
+        putIntLE(b, 24, rate); putIntLE(b, 28, rate * 2); putShortLE(b, 32, 2); putShortLE(b, 34, 16);
+        writeAscii(b, 36, "data"); putIntLE(b, 40, dataLen);
+        java.util.Random rnd = new java.util.Random(12345);
+        for (int i = 0; i < n; i++) {
+            int v = rnd.nextInt(5) - 2;
+            b[44 + i * 2] = (byte) (v & 0xFF);
+            b[44 + i * 2 + 1] = (byte) ((v >> 8) & 0xFF);
+        }
+        FileOutputStream fo = new FileOutputStream(f);
+        try { fo.write(b); } finally { fo.close(); }
+    }
+
+    private static void writeAscii(byte[] b, int off, String s) {
+        for (int i = 0; i < s.length(); i++) b[off + i] = (byte) s.charAt(i);
+    }
+
+    private static void putIntLE(byte[] b, int off, int v) {
+        b[off] = (byte) v; b[off + 1] = (byte) (v >> 8);
+        b[off + 2] = (byte) (v >> 16); b[off + 3] = (byte) (v >> 24);
+    }
+
+    private static void putShortLE(byte[] b, int off, int v) {
+        b[off] = (byte) v; b[off + 1] = (byte) (v >> 8);
     }
 
     private void startEngine(final int port, final File dir) {
@@ -475,6 +565,11 @@ public class SshService extends Service {
                 .setContentIntent(pi)
                 .addAction(new Notification.Action.Builder(
                         android.R.drawable.ic_menu_close_clear_cancel, "停止", stopPi).build());
+        if (keepSession != null) {
+            try {
+                b.setStyle(new Notification.MediaStyle().setMediaSession(keepSession.getSessionToken()));
+            } catch (Throwable ignore) { }
+        }
         return b.build();
     }
 
@@ -482,6 +577,7 @@ public class SshService extends Service {
     public void onDestroy() {
         main.removeCallbacks(beatTask);
         AppLog.i(TAG, "服务销毁，停止 sshd");
+        releaseKeepAlive();
         stopAdopted();
         if (engine != null) engine.stop();
         if (workDir != null) deletePidFile(workDir);
