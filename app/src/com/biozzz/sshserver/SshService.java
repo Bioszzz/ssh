@@ -28,7 +28,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 前台服务（specialUse）：保命用的。
+ * 前台服务（dataSync）：保命用的。
+ * ★ 0.0.6：从 specialUse 改成 dataSync —— specialUse 是 API 34 才有的类型，本机 Android 12 不认。
  *
  * 为什么非得有它：华为按 UID 冻结进程组，Termux 里的 sshd 冻了谁都救不了。
  * 只有进程自己属于一个「前台服务」的 app，系统才会高抬贵手。
@@ -146,8 +147,8 @@ public class SshService extends Service {
 
     private void enterForeground() {
         Notification n = buildNotification();
-        if (Build.VERSION.SDK_INT >= 34) {
-            startForeground(NID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+        if (Build.VERSION.SDK_INT >= 29) {
+            startForeground(NID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
         } else {
             startForeground(NID, n);
         }

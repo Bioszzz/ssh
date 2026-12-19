@@ -9,8 +9,9 @@
 反向隧道在冻结窗口里一样是死的。
 
 唯一能改冻结结局的办法：**让 sshd 跑在一个自己就是 app 的进程里，由它给自己起前台服务**。
-本 app 就是这个壳：包名 `com.biozzz.sshserver`，前台服务类型 `specialUse`（附
-`PROPERTY_SPECIAL_USE_FGS_SUBTYPE=ssh_server`），另加一把 `PARTIAL_WAKE_LOCK`。
+本 app 就是这个壳：包名 `com.biozzz.sshserver`，前台服务类型 `dataSync`（0.0.6 起；原来的
+`specialUse` 是 Android 14 才引入的类型，Android 12 底的华为不认），另加一把 `PARTIAL_WAKE_LOCK`
+和「忽略电池优化」申请。
 
 ## 功能
 
@@ -30,6 +31,7 @@
 - 0.0.3：界面删除了「系统保活」卡片；启动失败提示可点击复制并带异常链；运行日志可正常滑动、长按整段复制；APK 内 dex 改为压缩存储（约 2.0MB → 约 1.0MB）
 - 0.0.4：修复 Android 缺少 `javax.management` 导致 MINA `ExceptionUtils` 解包异常时抛 `NoClassDefFoundError`（补 `ReflectionException` / `MBeanException` 兼容桩）；启动失败只在出现新错误时自动滚到错误提示一次，之后可正常滑动到「检查更新」
 - 0.0.5：端口被本应用旧进程（如更新后华为没杀掉的旧实例）占用时自动沿用旧进程的 sshd，不再报 `BindException`；右上角新增参考 MusicBox 的电源退出按钮，确认后停服务、结束所有本应用进程并退出
+- 0.0.6：前台服务类型 `specialUse` → `dataSync`（Android 12 原生认识；`specialUse` 是 API 34 才有的，华为 4.x 不认，等于普通 FGS）；新增 `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` 权限，界面加「后台保活」卡片：显示当前是否已忽略电池优化、一键弹系统对话框请求忽略、「打开本应用设置」入口
 
 ## 结构
 

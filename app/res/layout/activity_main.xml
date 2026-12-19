@@ -110,6 +110,66 @@
                 android:textSize="12sp" />
         </LinearLayout>
 
+        <!-- 【0.0.6】后台保活：电池优化白名单状态 + 一键请求忽略电池优化 + 应用设置入口 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="后台保活"
+                android:textColor="#E6E8EE"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="华为 / 荣耀额外必做：系统「应用启动管理」里把本应用改成手动管理（三个开关全开），最近任务里加锁。"
+                android:textColor="#8B93A1"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/tvKeep"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:textColor="#8B93A1"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/btnKeep"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/btn"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="允许忽略电池优化"
+                android:textColor="#E6E8EE"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/btnAppInfo"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/btn"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="打开本应用设置"
+                android:textColor="#E6E8EE"
+                android:textSize="14sp" />
+        </LinearLayout>
+
         <!-- 连接信息 -->
         <LinearLayout
             android:layout_width="match_parent"

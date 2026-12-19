@@ -16,6 +16,7 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.provider.Settings;
 import android.text.InputType;
 import android.util.TypedValue;
@@ -63,8 +64,8 @@ public class MainActivity extends Activity {
     private File workDir;
     private AuthStore auth;
 
-    private TextView tvVer, tvStatus, tvSub, tvErr, tvBeat, tvAddr, tvFp, tvHome, tvDirWarn, tvKeyHint, tvLog;
-    private TextView btnToggle, btnAddKey, btnUpdate, btnPickDir;
+    private TextView tvVer, tvStatus, tvSub, tvErr, tvBeat, tvAddr, tvFp, tvHome, tvDirWarn, tvKeyHint, tvLog, tvKeep;
+    private TextView btnToggle, btnAddKey, btnUpdate, btnPickDir, btnKeep, btnAppInfo;
     private ImageView btnExit;
     private EditText etPort;
     private LinearLayout keysBox;
@@ -111,11 +112,14 @@ public class MainActivity extends Activity {
         tvDirWarn = findViewById(R.id.tvDirWarn);
         tvKeyHint = findViewById(R.id.tvKeyHint);
         tvLog = findViewById(R.id.tvLog);
+        tvKeep = findViewById(R.id.tvKeep);
         etPort = findViewById(R.id.etPort);
         btnToggle = findViewById(R.id.btnToggle);
         btnAddKey = findViewById(R.id.btnAddKey);
         btnUpdate = findViewById(R.id.btnUpdate);
         btnPickDir = findViewById(R.id.btnPickDir);
+        btnKeep = findViewById(R.id.btnKeep);
+        btnAppInfo = findViewById(R.id.btnAppInfo);
         btnExit = findViewById(R.id.btnExit);
         keysBox = findViewById(R.id.keysBox);
         rootScroll = findViewById(R.id.rootScroll);
@@ -171,6 +175,12 @@ public class MainActivity extends Activity {
         btnPickDir.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { showDirDialog(); }
         });
+        btnKeep.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { keepAction(); }
+        });
+        btnAppInfo.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { openAppSettings(); }
+        });
         btnExit.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { confirmExit(); }
         });
@@ -179,6 +189,7 @@ public class MainActivity extends Activity {
         refreshKeys();
         refreshAddr();
         refreshFp();
+        refreshKeep();
 
         // 跟 MusicBox 一样：没有「所有文件访问」就跳一次设置页（默认目录在共享存储里，没它写不了）
         ensureStorage();
@@ -211,6 +222,7 @@ public class MainActivity extends Activity {
         lastStorageState = st;
         refreshKeys();
         showDir();
+        refreshKeep();
         ui.post(tickTask);
     }
 
@@ -402,6 +414,7 @@ public class MainActivity extends Activity {
         if (tickCount % 3 == 1) {
             refreshAddr();
             showDir();
+            refreshKeep();
         }
 
         if (AppLog.seq() != lastLogSeq) {
@@ -752,6 +765,64 @@ public class MainActivity extends Activity {
                 })
                 .setNegativeButton("取消", null)
                 .show();
+    }
+
+    // ------------------------------------------------------------ 后台保活（【0.0.6】电池优化白名单）
+
+    private boolean ignoringBattery() {
+        if (Build.VERSION.SDK_INT < 23) return true;
+        try {
+            PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+            return pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** 刷新「后台保活」卡片：电池优化是否已忽略 + 按钮文案。 */
+    private void refreshKeep() {
+        if (tvKeep == null || btnKeep == null) return;
+        if (ignoringBattery()) {
+            tvKeep.setText("● 已忽略电池优化（切后台不会被省电策略冻结）");
+            tvKeep.setTextColor(C_OK);
+            btnKeep.setText("电池优化设置");
+        } else {
+            tvKeep.setText("○ 电池优化未忽略：切到后台可能被系统冻结");
+            tvKeep.setTextColor(C_GOLD);
+            btnKeep.setText("允许忽略电池优化");
+        }
+    }
+
+    /** 未忽略 → 弹系统对话框请求忽略电池优化；已忽略 → 打开电池优化设置页。 */
+    private void keepAction() {
+        if (ignoringBattery()) {
+            openBatterySettings();
+            return;
+        }
+        try {
+            Intent i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:" + getPackageName()));
+            startActivity(i);
+        } catch (Throwable t) {
+            openBatterySettings();
+        }
+    }
+
+    private void openBatterySettings() {
+        try {
+            startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+        } catch (Throwable t) {
+            toast("打不开电池优化设置，请手动到 设置 → 电池 → 电池优化 里把本应用设为「不允许优化」");
+        }
+    }
+
+    private void openAppSettings() {
+        try {
+            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:" + getPackageName())));
+        } catch (Throwable t) {
+            toast("打不开应用设置，请手动到 设置 → 应用 → 本应用 里查看");
+        }
     }
 
     // ------------------------------------------------------------ 小工具
